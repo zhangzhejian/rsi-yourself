@@ -14,7 +14,7 @@ try{
  await page.getByRole('button',{name:'正在推进 1',exact:true}).click();
  const segment=page.getByTestId('activity-track').locator(':scope > div');await expect(segment).toHaveCSS('animation-duration','1.8s');const sweepBefore=await segment.evaluate(el=>getComputedStyle(el).transform);await page.waitForTimeout(250);if(sweepBefore===await segment.evaluate(el=>getComputedStyle(el).transform))throw new Error('运行扫光没有移动');
  await page.waitForTimeout(2400);await page.screenshot({path:`${output}/running.png`});
- await page.getByRole('button',{name:'工作收件箱 6',exact:true}).click();
+ await page.getByRole('button',{name:'全部状态 6',exact:true}).click();
  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('workbench:demo-update',{detail:{id:'demo-0',patch:{updatedAt:new Date().toISOString()}}})));
  await expect(page.getByTestId('change-flash')).toHaveCount(0);
  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('workbench:demo-update',{detail:{id:'demo-0',patch:{bucket:'review',status:'idle',revision:'motion-new',summary:'需要决定的任务已经交付，等待核查。'}}})));

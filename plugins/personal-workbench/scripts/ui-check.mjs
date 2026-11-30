@@ -10,8 +10,8 @@ try{
  await expect(page.getByRole('button',{name:'查看任务：个人工作台第一版',exact:true})).toBeVisible();
  await page.screenshot({path:`${output}/desktop.png`,fullPage:true});
  await page.getByRole('button',{name:'需要你决定 1',exact:true}).click();await expect(page.getByRole('button',{name:/查看任务：/})).toHaveCount(1);
- await page.getByRole('button',{name:'查看任务：个人工作台第一版',exact:true}).click();await expect(page.getByLabel('选项及各自影响')).toContainText('');await expect(page.getByLabel('不回复时如何处理')).toHaveValue(/不回复时不安装/);await expect(page.getByRole('button',{name:'确认本轮验收',exact:true})).toBeDisabled();
- await page.getByRole('button',{name:'关闭详情',exact:true}).click();await page.getByRole('button',{name:'等你验收 1',exact:true}).click();await page.getByRole('button',{name:'查看任务：登录验证码倒计时修复',exact:true}).click();
+ await page.getByRole('button',{name:'查看任务：个人工作台第一版',exact:true}).click();await page.getByRole('button',{name:'我的备注与核查记录',exact:true}).click();await page.getByRole('button',{name:'展开决策内容',exact:true}).click();await expect(page.getByLabel('选项及各自影响')).toContainText('');await expect(page.getByLabel('不回复时如何处理')).toHaveValue('');await expect(page.getByRole('button',{name:'确认本轮验收',exact:true})).toBeDisabled();
+ await page.getByRole('button',{name:'关闭详情',exact:true}).click();await page.getByRole('button',{name:'等你验收 1',exact:true}).click();await page.getByRole('button',{name:'查看任务：登录验证码倒计时修复',exact:true}).click();await page.getByRole('button',{name:'我的备注与核查记录',exact:true}).click();
  await expect(page.getByLabel('选项及各自影响',{exact:true})).toHaveCount(0);await page.getByRole('button',{name:'展开决策内容',exact:true}).click();await expect(page.getByLabel('选项及各自影响',{exact:true})).toBeVisible();await page.getByRole('button',{name:'收起决策内容',exact:true}).click();
  await page.getByRole('button',{name:'确认本轮验收',exact:true}).click();await expect(page.getByRole('alert')).toContainText('三个阶段');
  await page.getByLabel('实际结果',{exact:true}).fill('倒计时修复；本地 8 项测试通过，尚未上线。');
@@ -19,20 +19,20 @@ try{
  await page.getByRole('button',{name:'上线 / 交付：不适用',exact:true}).click();await page.getByLabel('上线 / 交付证据 / 不适用原因',{exact:true}).fill('本轮范围仅本地实现，不包含发布。');
  await page.getByRole('button',{name:'效果：不适用',exact:true}).click();await page.getByLabel('效果证据 / 不适用原因',{exact:true}).fill('未上线，本轮不验收线上效果。');
  await page.getByRole('button',{name:'确认本轮验收',exact:true}).click();await expect(page.getByRole('alert')).toContainText('本轮验收已保存');
- await page.reload();await page.getByRole('button',{name:'已验收 1',exact:true}).click();await page.getByRole('button',{name:'查看任务：登录验证码倒计时修复',exact:true}).click();await expect(page.getByLabel('实际结果',{exact:true})).toHaveValue(/8 项测试通过/);
- await page.getByRole('button',{name:'查看来源原文',exact:true}).click();await expect(page.getByText('demo-2 · 演示回复 · seq 12–12',{exact:true})).toBeVisible();
+ await page.reload();await page.getByRole('button',{name:'已验收 1',exact:true}).click();await page.getByRole('button',{name:'查看任务：登录验证码倒计时修复',exact:true}).click();await page.getByRole('button',{name:'我的备注与核查记录',exact:true}).click();await expect(page.getByLabel('实际结果',{exact:true})).toHaveValue(/8 项测试通过/);
+ await page.getByRole('button',{name:'查看完整回复',exact:true}).click();await page.getByRole('button',{name:'会话信息',exact:true}).click();await expect(page.getByText('demo-2 · 演示回复 · seq 12–12',{exact:true})).toBeVisible();
  await page.screenshot({path:`${output}/review-detail.png`,fullPage:true});
  await page.getByRole('button',{name:'撤销本轮验收',exact:true}).click();await expect(page.getByRole('alert')).toContainText('记录已保存');
  await page.setViewportSize({width:390,height:844});await page.reload();await page.screenshot({path:`${output}/mobile.png`,fullPage:true});
- await page.getByRole('button',{name:'查看任务：登录验证码倒计时修复',exact:true}).click();await page.getByRole('button',{name:'查看来源原文',exact:true}).click();await expect(page.getByLabel('实际结果',{exact:true})).toHaveValue(/8 项测试通过/);
+ await page.getByRole('button',{name:'查看任务：登录验证码倒计时修复',exact:true}).click();await page.getByRole('button',{name:'我的备注与核查记录',exact:true}).click();await page.getByRole('button',{name:'查看完整回复',exact:true}).click();await expect(page.getByLabel('实际结果',{exact:true})).toHaveValue(/8 项测试通过/);
  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth);if(overflow)throw new Error('手机视口横向溢出');
  await page.screenshot({path:`${output}/mobile-detail.png`,fullPage:true});
  await page.setViewportSize({width:1440,height:1000});await page.goto(`${base}/?dark`);await page.screenshot({path:`${output}/dark.png`,fullPage:true});
  for(const width of [320,768,1100]){await page.setViewportSize({width,height:900});await expect(page.getByLabel('搜索任务',{exact:true})).toBeVisible();const oversized=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth);if(oversized)throw new Error(`${width}px 布局溢出`);}
  await page.getByLabel('搜索任务',{exact:true}).fill('不存在的任务');await expect(page.getByText('没有匹配的任务',{exact:true})).toBeVisible();
- await page.setViewportSize({width:1440,height:1000});await page.goto(base);await page.getByRole('button',{name:'查看任务：登录验证码倒计时修复',exact:true}).click();
+ await page.setViewportSize({width:1440,height:1000});await page.goto(base);await page.getByRole('button',{name:'查看任务：登录验证码倒计时修复',exact:true}).click();await page.getByRole('button',{name:'我的备注与核查记录',exact:true}).click();
  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('workbench:demo-update',{detail:{id:'demo-2',patch:{revision:'live-1',summary:'实时验证：新的交付结果',reply:'【已完成】实时验证：新的交付结果'}}})));
- await expect(page.getByText('实时验证：新的交付结果',{exact:true})).toBeVisible();
+ await expect(page.getByText('实时验证：新的交付结果',{exact:true}).last()).toBeVisible();await page.getByRole('button',{name:'我的备注与核查记录',exact:true}).click();
  await page.getByLabel('任务目标',{exact:true}).fill('这份未保存草稿必须保留');
  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('workbench:demo-update',{detail:{id:'demo-2',patch:{revision:'live-2',summary:'实时验证：又有新结果'}}})));
  await expect(page.getByLabel('任务目标',{exact:true})).toHaveValue('这份未保存草稿必须保留');await expect(page.getByText(/你的草稿保留在这里/)).toBeVisible();await expect(page.getByRole('button',{name:'保存记录',exact:true})).toBeDisabled();

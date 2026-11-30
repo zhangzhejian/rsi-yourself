@@ -34,3 +34,8 @@ test('远程读取复用现有标准 API，不要求远程插件；缓存也按�
  assert.equal(calls,2);assert.equal(first.tasks[0].hostId,'a');assert.equal(first.tasks[0].bucket,'review');
 }));
 test('无响应主机有超时边界',async()=>{await assert.rejects(bounded(new Promise(()=>{}),10),/超时/);});
+
+test('远程上下文跟随来源主机；同 ID 不混入另一设备目标',()=>records(async records=>{
+ const make=(goal:string)=>{const agent={id:'same-id',title:'任务',cwd:'/repo',provider:'codex',status:'idle',updatedAt:o.updatedAt,lastUserMessageAt:o.lastUserMessageAt};const entries=[{seqStart:1,timestamp:o.lastUserMessageAt!,item:{type:'user_message',text:goal}},{seqStart:2,timestamp:o.updatedAt,item:{type:'assistant_message',text:'需要决定：是否继续？\n【需要你决定】是否继续？'}}];return {agents:{ref:()=>({refresh:async()=>({agent}),timeline:{refetch:async()=>({entries,epoch:'e',hasOlder:false})}})}} as unknown as PluginHandlerContext['paseo'];};
+ const reader=new RemoteReader(value=>records.read(value));const a=await reader.detail(make('修改课程练习界面'),{id:'a',label:'A'},'same-id'),b=await reader.detail(make('修改工作台标签筛选'),{id:'b',label:'B'},'same-id');assert.equal(a.decisionContext?.original?.text,'修改课程练习界面');assert.equal(b.decisionContext?.original?.text,'修改工作台标签筛选');assert.notEqual(a.revision,b.revision);
+}));
