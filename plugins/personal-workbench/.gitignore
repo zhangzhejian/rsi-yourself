@@ -1,0 +1,7 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+
+# Local screenshots, reports, browser leases and installation archives
+artifacts/
