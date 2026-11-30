@@ -35,3 +35,8 @@ test('会话名称、本轮任务与结论独立；确认回复继承任务，�
  e.agent.title='个人工作台开发';e.rows[0].item.text='优化跨主机缓存';e.rows.push({seqStart:3,seqEnd:3,timestamp:'2026-11-30T00:03:00Z',item:{type:'user_message',text:'好的 那你改一下'}});e.agent.lastUserMessageAt='2026-11-30T00:03:00Z';e.agent.status='running';
  const task=await s.detail(e.api,'a');assert.equal(task.title,'个人工作台开发');assert.equal(task.taskTitle,'优化跨主机缓存');assert.equal(task.taskTitleOrigin,'inherited');assert.equal(task.bucket,'running');assert.equal(task.reply,'');
 }));
+
+test('本地详情从原始会话取决策上下文；列表不附带长摘要',()=>scenario(async(e,s)=>{
+ e.rows[0].item.text='把本机与 Mac mini 的待办统一展示';e.rows[1].item.text='当前进展：预览已完成。\n决策背景：安装后开始读取真实会话。\n需要决定：是否安装？\nA：安装，可用真实数据。\nB：保持预览，不改环境。\n【需要你决定】是否安装？';
+ const t=await s.detail(e.api,'a');assert.equal(t.decisionContext?.question?.text,'是否安装？');assert.equal(t.decisionContext?.request?.text,e.rows[0].item.text);assert.equal(t.annotation.decision.question,'');assert.equal((await s.board(e.api)).tasks[0].decisionContext,undefined);
+}));

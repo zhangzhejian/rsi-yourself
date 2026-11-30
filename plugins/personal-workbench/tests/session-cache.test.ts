@@ -10,5 +10,5 @@ test('重建读取器复用未变化回复，新状态重新读取；缓存不�
  const api={agents:{list:async()=>({entries:[{agent}],pageInfo:{hasMore:false}}),ref:()=>({refresh:async()=>({agent}),timeline:{refetch:async()=>{calls++;return {entries:[{seqStart:2,seqEnd:2,timestamp:agent.updatedAt,item:{type:'assistant_message',text:'【已完成】结果'}}]};}}})}} as unknown as PaseoApi;
  const cache:ObservationCache=new Map(),hydrate=async(o:any):Promise<Task>=>({...o,revision:'r',version:0,annotation:emptyAnnotation(),bucket:'review',reason:'核查',summary:'结果'});
  await new RemoteReader(hydrate,cache).board(api,{id:'a',label:'A'});await new RemoteReader(hydrate,cache).board(api,{id:'a',label:'A'});assert.equal(calls,1);
- agent.updatedAt='2026-11-30T02:00:00Z';const reader=new RemoteReader(hydrate,cache);await reader.board(api,{id:'a',label:'A'});assert.equal(calls,2);await reader.detail(api,{id:'a',label:'A'},agent.id);assert.equal(calls,3);
+ agent.updatedAt='2026-11-30T02:00:00Z';const reader=new RemoteReader(hydrate,cache);await reader.board(api,{id:'a',label:'A'});assert.equal(calls,2);await reader.detail(api,{id:'a',label:'A'},agent.id);assert.equal(calls,4); // 详情重新读取末尾，并按需读取开头目标。
 });

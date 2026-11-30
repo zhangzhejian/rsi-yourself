@@ -1,3 +1,4 @@
+import {decisionContextSchema} from './decision-context';
 import { z } from 'zod';
 import {hostSchema} from './host';
 export const buckets = ['decision','action','blocked','review','running','unknown','accepted'] as const;
@@ -13,7 +14,7 @@ export const annotationSchema = z.object({
 });
 export type Annotation = z.infer<typeof annotationSchema>;
 export function emptyAnnotation(): Annotation { return {goal:'',result:'',limitations:'',decision:{question:'',context:'',options:'',recommendation:'',waiting:''},stages:{implementation:{status:'unknown',evidence:''},deployment:{status:'unknown',evidence:''},effect:{status:'unknown',evidence:''}},accepted:false}; }
-export const taskSchema = z.object({ id:z.string(), hostId:z.string().optional(),hostLabel:z.string().optional(),stale:z.boolean().optional(),title:z.string(),titleOrigin:z.enum(['paseo','first-request','fallback']).optional(),taskTitle:z.string().max(80).optional(),taskTitleOrigin:z.enum(['user','inherited','session']).optional(), workspace:z.string(), provider:z.string(), status:z.string(), updatedAt:z.string(), revision:z.string(), version:z.number(), bucket:z.enum(buckets), reason:z.string(), summary:z.string(), card:z.array(z.string()).optional(), reply:z.string(), source:z.string(), warning:z.string(), annotation:annotationSchema });
+export const taskSchema = z.object({decisionContext:decisionContextSchema.optional(), id:z.string(), hostId:z.string().optional(),hostLabel:z.string().optional(),stale:z.boolean().optional(),title:z.string(),titleOrigin:z.enum(['paseo','first-request','fallback']).optional(),taskTitle:z.string().max(80).optional(),taskTitleOrigin:z.enum(['user','inherited','session']).optional(), workspace:z.string(),workspaceMetadataMissing:z.boolean().optional(),workspaceId:z.string().max(256).optional(),project:z.string().max(3000).optional(),workspaceLabels:z.array(z.string().max(200)).max(100).optional(), provider:z.string(), status:z.string(), updatedAt:z.string(), revision:z.string(), version:z.number(), bucket:z.enum(buckets), reason:z.string(), summary:z.string(), card:z.array(z.string()).optional(), reply:z.string(), source:z.string(), warning:z.string(), annotation:annotationSchema });
 export type Task = z.infer<typeof taskSchema>;
 export const boardSchema = z.object({tasks:z.array(taskSchema),hosts:z.array(hostSchema).optional(),fetchedAt:z.string(),truncated:z.boolean(),warning:z.string()});
 export type Board = z.infer<typeof boardSchema>;

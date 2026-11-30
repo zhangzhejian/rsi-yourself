@@ -1,3 +1,5 @@
+import {emptyPreferences} from '../shared/views';
+let preferences=emptyPreferences();
 import {tokenSnapshot,tokenLive} from './token-fixtures';
 import {registerCollector} from '../client/token-bridge';
 // Browser-only host fixtures. Production plugin builds never alias the real SDK.
@@ -11,6 +13,8 @@ const raw=(hostId:string)=>({id:'same-id',title:titles[hostId],cwd:'/repo',provi
 function task(o:Observation):Task{const revision=o.hostId+'-round-1',record=records.get(JSON.stringify([o.hostId,o.id]))??{version:0,annotation:emptyAnnotation()};return {...o,revision,...record,...classify({...o,accepted:record.annotation.accepted}),summary:footer(o.reply)?.summary||''};}
 function observation(hostId:string):Observation{const a=raw(hostId);return {hostId,hostLabel:hosts.find(h=>h.serverId===hostId)!.label,id:a.id,title:a.title,workspace:a.cwd,provider:a.provider,status:a.status,updatedAt:a.updatedAt,lastUserMessageAt:a.lastUserMessageAt,permission:false,error:false,background:false,reply:'【已完成】测试交付：尚未上线',source:'same-id · seq 2',warning:''};}
 const rpc:Record<string,(input:any)=>Promise<any>>={
+ 'workbench.preferences.read':async()=>preferences,
+ 'workbench.preferences.write':async input=>{if(input.version!==preferences.version)throw Error('视图冲突');preferences={...input,version:input.version+1};return preferences;},
  'workbench.tokens.snapshot':async input=>{const ms=Number(new URLSearchParams(location.search).get('tokenDelay')??0);if(ms)await new Promise(r=>setTimeout(r,ms));return tokenSnapshot('local',input.range);},
  'workbench.tokens.live':async input=>{(window as any).__tokenLiveReads=((window as any).__tokenLiveReads??0)+1;return tokenLive('local',input.windowMinutes);},
  'workbench.board':async()=>({tasks:[task(observation('local'))],fetchedAt:new Date().toISOString(),truncated:false,warning:''}),

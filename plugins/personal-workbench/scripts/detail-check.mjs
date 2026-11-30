@@ -1,0 +1,17 @@
+import {chromium,expect} from '@playwright/test';
+import {mkdir,writeFile} from 'node:fs/promises';
+if(!process.env.WORKBENCH_CDP)throw Error('先申请 browser-lease');
+const browser=await chromium.connectOverCDP(process.env.WORKBENCH_CDP),page=await browser.contexts()[0].newPage(),errors=[],checks=[];
+page.on('pageerror',e=>errors.push(e.message));
+const base=process.env.WORKBENCH_PREVIEW_URL||'http://127.0.0.1:5193',out='artifacts/simple-detail';await mkdir(out,{recursive:true});const b=name=>page.getByRole('button',{name,exact:true});
+try{
+ await page.setViewportSize({width:1440,height:1000});await page.goto(base);await expect(page.getByText('交互预览 · 演示数据，与真实会话及验收记录隔离')).toBeVisible();await page.evaluate(()=>{localStorage.removeItem('workbench-context-preview');localStorage.removeItem('workbench-views-preview');});await page.reload();
+ await b('查看任务：个人工作台第一版').click();await expect(page.getByRole('heading',{name:'个人工作台第一版',exact:true})).toBeVisible();await expect(page.getByText('演示会话 · 非真实待办')).toBeVisible();await expect(page.getByText('需要你做什么',{exact:true})).toBeVisible();await expect(b('去会话回复')).toBeVisible();await expect(page.getByLabel('任务目标',{exact:true})).toHaveCount(0);await expect(page.getByText('分阶段验收',{exact:true})).toHaveCount(0);await expect(page.getByText('任务档案 · 当前轮次',{exact:true})).toHaveCount(0);checks.push('默认详情仅展示上下文与下一步，表单收起');
+ await page.screenshot({path:`${out}/desktop.png`,fullPage:true});
+ await b('我的备注与核查记录').click();await b('展开决策内容').click();await expect(page.getByLabel('需要决定 / 操作什么',{exact:true})).toHaveValue('');await page.getByLabel('任务目标',{exact:true}).fill('保留我的备注');await b('收起我的备注与核查记录').click();await b('我的备注与核查记录').click();await expect(page.getByLabel('任务目标',{exact:true})).toHaveValue('保留我的备注');await b('保存记录').click();await expect(page.getByRole('alert')).toContainText('记录已保存');checks.push('已有记录可访问、折叠不丢草稿、保存正常');
+ await page.reload();await b('查看任务：个人工作台第一版').click();await b('我的备注与核查记录').click();await expect(page.getByLabel('任务目标',{exact:true})).toHaveValue('保留我的备注');await b('收起我的备注与核查记录').click();await b('查看完整回复').click();await expect(page.getByText(/【需要你决定】个人工作台：/)).toBeVisible();await b('收起完整回复').click();await b('会话信息').click();await expect(page.getByText('codex · demo-0',{exact:false})).toBeVisible();await b('收起会话信息').click();checks.push('保存后重开与原文、来源访问');
+ let dialog='';page.once('dialog',async d=>{dialog=d.message();await d.dismiss();});await b('去会话回复').click();await expect.poll(()=>dialog).toContain('demo-0');checks.push('主要按钮跳转正确会话');
+ for(const width of [390,320]){await page.setViewportSize({width,height:1000});await expect(b('去会话回复')).toBeVisible();if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error(`${width}px 横向溢出`);await page.screenshot({path:`${out}/mobile-${width}.png`,fullPage:true});}checks.push('手机详情无横向溢出');
+ await page.setViewportSize({width:1000,height:1000});await page.goto(`${base}/?dark`);await b('查看任务：登录验证码倒计时修复').click();await expect(b('去会话查看')).toBeVisible();await expect(page.getByLabel('实际结果',{exact:true})).toHaveCount(0);await page.screenshot({path:`${out}/dark.png`,fullPage:true});checks.push('结果会话按钮与深色布局');
+ if(errors.length)throw Error(errors.join('\n'));await writeFile(`${out}/checks.json`,JSON.stringify({passed:true,checks,pageErrors:errors},null,2));console.log(`${checks.length} simplified detail checks passed`);
+}finally{await page.close();await browser.close();}

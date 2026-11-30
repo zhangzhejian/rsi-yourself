@@ -1,3 +1,7 @@
+import {ReplyLedgerStore} from './server/reply-ledger';
+import {replyReceiptReadRpc,replyReceiptClaimRpc,replyReceiptSentRpc} from './shared/rpc';
+import {PreferencesStore} from './server/preferences';
+import {preferencesReadRpc,preferencesWriteRpc} from './shared/rpc';
 import {registerTokens} from './server/tokens';
 import {homedir} from 'node:os';
 import {isAbsolute,join} from 'node:path';
@@ -14,6 +18,13 @@ export default function contribute(server:PluginServerContext){
   const store=new Store(join(home,'plugin-data','personal-workbench','reviews.json'));
   const service=new Service(store),remote=new RemoteRecords(store);
   const changes=new LiveChanges();
+  const preferences=new PreferencesStore(join(home,'plugin-data','personal-workbench','preferences.json'));
+  server.handle(preferencesReadRpc,()=>preferences.read());
+  server.handle(preferencesWriteRpc,input=>preferences.write(input));
+  const replies=new ReplyLedgerStore(join(home,'plugin-data','personal-workbench','reply-receipts.json'));
+  server.handle(replyReceiptReadRpc,input=>replies.read(input));
+  server.handle(replyReceiptClaimRpc,input=>replies.update(input,{text:input.text}));
+  server.handle(replyReceiptSentRpc,input=>replies.update(input,{messageId:input.messageId}));
   const settling=new Map<string,ReturnType<typeof setTimeout>>();
   const removeHooks=(['agent.created','agent.turn_started','agent.turn_ended','agent.permission_requested','agent.permission_resolved','agent.archived','agent.closed'] as const).map(event=>server.on(event,({agent})=>{service.invalidate(agent.id);changes.publish();
     if(event==='agent.turn_ended'){clearTimeout(settling.get(agent.id));settling.set(agent.id,setTimeout(()=>{settling.delete(agent.id);service.invalidate(agent.id);changes.publish();},1000));}

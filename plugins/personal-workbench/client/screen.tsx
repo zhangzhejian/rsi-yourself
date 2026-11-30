@@ -1,3 +1,6 @@
+import {replyReceiptReadRpc,replyReceiptClaimRpc,replyReceiptSentRpc} from '../shared/rpc';
+import {createReplyApi} from './reply-api';
+import {preferencesReadRpc,preferencesWriteRpc} from '../shared/rpc';
 import {sessionCache} from './session-cache';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {AppState,View,Text,Pressable} from 'react-native';
@@ -12,6 +15,9 @@ import {RemoteReader,bounded} from './remote-reader';
 import type {Dispatch,SetStateAction,MutableRefObject} from 'react';
 function TaskScreen(props:PluginScreenProps){
  const get=useRpc(boardRpc),write=useRpc(saveRpc),detail=useRpc(detailRpc),hydrate=useRpc(remoteReadRpc),writeRemote=useRpc(remoteSaveRpc);
+ const readPreferences=useRpc(preferencesReadRpc),writePreferences=useRpc(preferencesWriteRpc);
+ const preferences=useMemo(()=>({read:()=>readPreferences({}),write:writePreferences}),[readPreferences,writePreferences]);
+ const receiptRead=useRpc(replyReceiptReadRpc),receiptClaim=useRpc(replyReceiptClaimRpc),receiptSent=useRpc(replyReceiptSentRpc);
  const listed=useHosts();
  const signature=JSON.stringify([...new Map([{serverId:props.host.id,label:props.host.label,status:'online'},...listed].map(h=>[h.serverId,h])).values()].sort((a,b)=>a.serverId.localeCompare(b.serverId)));
  const hosts=useMemo(()=>JSON.parse(signature) as Array<{serverId:string;label:string;status:string}>,[signature]);
@@ -30,9 +36,10 @@ function TaskScreen(props:PluginScreenProps){
  const activeViews=hosts.map(host=>views[host.serverId]??{id:host.serverId,label:host.label,status:'loading' as const,sync:'polling' as const,error:'',updatedAt:''});
  const board=mergeBoards(activeViews,boards);
  function requireHost(id:string){const host=hostsRef.current.find(h=>h.serverId===id);if(!host||host.status!=='online')throw new Error('来源主机已离线，恢复连接后再操作');return host;}
+ const replyApi=createReplyApi(id=>{requireHost(id);return getPaseoClient(id);},async task=>{const hostId=task.hostId??props.host.id,host=requireHost(hostId);const next=hostId===props.host.id?await detail({id:task.id}):await reader.detail(getPaseoClient(hostId),{id:hostId,label:host.label},task.id);return {...next,hostId,hostLabel:host.label,stale:false};},()=>requests.current.forEach(request=>request()),{read:receiptRead,claim:(identity,text)=>receiptClaim({...identity,text}),sent:async(identity,messageId)=>{await receiptSent({...identity,messageId});}});
  const palette=parseInt(props.theme.colors.surface0.replace('#','').slice(0,2),16)<128?dark:light;
  const syncState=!foreground?'paused':activeViews.some(h=>h.status==='error'||h.status==='offline')?'fallback':activeViews.some(h=>h.status==='loading'||h.status==='connecting')?'connecting':activeViews.every(h=>h.sync==='live')?'live':'fallback';
- return <>{hosts.map(host=><HostSync key={host.serverId} host={host} cached={!!boards[host.serverId]} local={host.serverId===props.host.id} live={host.serverId===props.host.id&&live} foreground={foreground} get={get} reader={reader} requests={requests} generations={generations} setBoards={setBoards} setViews={setViews}/>)}<BoardView board={board} loading={activeViews.some(h=>h.status==='loading')} error={error} palette={palette} syncState={syncState}
+ return <>{hosts.map(host=><HostSync key={host.serverId} host={host} cached={!!boards[host.serverId]} local={host.serverId===props.host.id} live={host.serverId===props.host.id&&live} foreground={foreground} get={get} reader={reader} requests={requests} generations={generations} setBoards={setBoards} setViews={setViews}/>)}<BoardView replyApi={replyApi} preferences={preferences} board={board} loading={activeViews.some(h=>h.status==='loading')} error={error} palette={palette} syncState={syncState}
   refresh={()=>requests.current.forEach(request=>request())}
   detail={async(id,hostId=props.host.id)=>{const host=requireHost(hostId);const task=hostId===props.host.id?await detail({id}):await reader.detail(getPaseoClient(hostId),{id:hostId,label:host.label},id);return {...task,hostId,hostLabel:host.label,stale:false};}}
   save={async(task,annotation)=>{
@@ -41,9 +48,9 @@ function TaskScreen(props:PluginScreenProps){
    if(hostId===props.host.id)next=await write({id:task.id,revision:task.revision,version:task.version,annotation});
    else{
     const observation=await reader.observation(getPaseoClient(hostId),{id:hostId,label:host.label},task.id);requireHost(hostId);
-    const input={observation,revision:task.revision,version:task.version,annotation};
+    const input={observation:{...observation,decisionContext:undefined},revision:task.revision,version:task.version,annotation};
     if(JSON.stringify(input).length>32000)throw new Error('记录超过单次传输大小，请缩短证据或结果文本后保存');
-    next=await writeRemote(input);
+    next={...await writeRemote(input),decisionContext:observation.decisionContext};
    }
    const scoped={...next,hostId,hostLabel:host.label,stale:false};
    setBoards(prev=>prev[hostId]?{...prev,[hostId]:{...prev[hostId],tasks:prev[hostId].tasks.map(t=>taskKey(t)===taskKey(scoped)?scoped:t)}}:prev);
@@ -55,7 +62,7 @@ function TaskScreen(props:PluginScreenProps){
 
 export function Screen(props:PluginScreenProps){
  const [page,setPage]=useState<'tasks'|'tokens'>('tasks');const p=parseInt(props.theme.colors.surface0.replace('#','').slice(0,2),16)<128?dark:light;
- return <View style={{flex:1,backgroundColor:p.bg}}><View style={{flexDirection:'row',gap:8,padding:12,borderBottomWidth:1,borderColor:p.line,backgroundColor:p.panel}}>{(['tasks','tokens'] as const).map((key,i)=><Pressable key={key} accessibilityRole="button" accessibilityLabel={['工作收件箱页面','Token 用量页面'][i]} accessibilityState={{selected:page===key}} onPress={()=>setPage(key)} style={{paddingVertical:9,paddingHorizontal:18,borderRadius:9,backgroundColor:page===key?p.accent:p.bg}}><Text style={{color:page===key?'#FFFFFF':p.ink,fontWeight:'700'}}>{['工作收件箱','◉ Token'][i]}</Text></Pressable>)}</View><View style={{flex:1,display:page==='tasks'?'flex':'none'}}><TaskScreen key={props.host.id} {...props}/></View><View style={{flex:1,display:page==='tokens'?'flex':'none'}}><TokenScreen local={props.host} p={p} visible={page==='tokens'} openAgent={(id,hostId)=>props.navigation?.openAgent({agentId:id,serverId:hostId})}/></View></View>;
+ return <View style={{flex:1,backgroundColor:p.bg}}><View style={{flexDirection:'row',gap:4,paddingHorizontal:12,paddingVertical:6,borderBottomWidth:1,borderColor:p.line,backgroundColor:p.panel}}>{(['tasks','tokens'] as const).map((key,i)=><Pressable key={key} accessibilityRole="button" accessibilityLabel={['工作收件箱页面','Token 用量页面'][i]} accessibilityState={{selected:page===key}} onPress={()=>setPage(key)} style={{paddingVertical:6,paddingHorizontal:14,borderRadius:7,backgroundColor:page===key?p.tint:'transparent'}}><Text style={{color:page===key?p.accent:p.muted,fontSize:13,fontWeight:page===key?'700':'500'}}>{['工作收件箱','Token 用量'][i]}</Text></Pressable>)}</View><View style={{flex:1,display:page==='tasks'?'flex':'none'}}><TaskScreen key={props.host.id} {...props}/></View><View style={{flex:1,display:page==='tokens'?'flex':'none'}}><TokenScreen local={props.host} p={p} visible={page==='tokens'} openAgent={(id,hostId)=>props.navigation?.openAgent({agentId:id,serverId:hostId})}/></View></View>;
 }
 
 type Host={serverId:string;label:string;status:string};

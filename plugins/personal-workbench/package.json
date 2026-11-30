@@ -1,6 +1,6 @@
 {
   "name": "personal-workbench",
-  "version": "0.5.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -14,7 +14,13 @@
     "test:motion": "node scripts/motion-check.mjs",
     "test:fleet": "node scripts/fleet-check.mjs",
     "build:tokens": "node scripts/build-token-core.mjs",
-    "test:tokens": "node scripts/tokens-check.mjs"
+    "test:tokens": "node scripts/tokens-check.mjs",
+    "test:views": "node scripts/views-check.mjs",
+    "test:detail": "node scripts/detail-check.mjs",
+    "test:context": "node scripts/context-check.mjs",
+    "test:live-context": "tsx scripts/live-context.ts",
+    "test:installed": "tsx scripts/installed-check.ts",
+    "test:reply": "node scripts/reply-check.mjs"
   },
   "devDependencies": {
     "@getpaseo/plugin": "0.18.1",
