@@ -1,0 +1,1 @@
+{"id":"personal-workbench","name":"个人工作台","description":"按介入、进展与验收组织 Paseo 任务；保留来源，分别记录实施、上线与效果证据。","requirements":{"paseo":">=0.18.1"}}

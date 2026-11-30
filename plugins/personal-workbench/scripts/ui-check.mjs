@@ -1,0 +1,41 @@
+import {chromium,expect} from '@playwright/test';
+import {writeFile,mkdir} from 'node:fs/promises';
+if(!process.env.WORKBENCH_CDP)throw new Error('先申请 browser-lease，再设置 WORKBENCH_CDP 为专属 websocket_url');
+const browser=await chromium.connectOverCDP(process.env.WORKBENCH_CDP);
+const context=browser.contexts()[0];const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+const output=process.env.WORKBENCH_ARTIFACTS||'artifacts/ui-refresh';await mkdir(output,{recursive:true});
+const base=process.env.WORKBENCH_PREVIEW_URL||'http://127.0.0.1:5187';
+try{
+ await page.setViewportSize({width:1440,height:1000});await page.goto(base);await expect(page.getByText('交互预览 · 演示数据，与真实会话及验收记录隔离')).toBeVisible();await page.evaluate(()=>localStorage.clear());await page.reload();
+ await expect(page.getByRole('button',{name:'查看任务：个人工作台第一版',exact:true})).toBeVisible();
+ await page.screenshot({path:`${output}/desktop.png`,fullPage:true});
+ await page.getByRole('button',{name:'需要你决定 1',exact:true}).click();await expect(page.getByRole('button',{name:/查看任务：/})).toHaveCount(1);
+ await page.getByRole('button',{name:'查看任务：个人工作台第一版',exact:true}).click();await expect(page.getByLabel('选项及各自影响')).toContainText('');await expect(page.getByLabel('不回复时如何处理')).toHaveValue(/不回复时不安装/);await expect(page.getByRole('button',{name:'确认本轮验收',exact:true})).toBeDisabled();
+ await page.getByRole('button',{name:'关闭详情',exact:true}).click();await page.getByRole('button',{name:'等你验收 1',exact:true}).click();await page.getByRole('button',{name:'查看任务：登录验证码倒计时修复',exact:true}).click();
+ await expect(page.getByLabel('选项及各自影响',{exact:true})).toHaveCount(0);await page.getByRole('button',{name:'展开决策内容',exact:true}).click();await expect(page.getByLabel('选项及各自影响',{exact:true})).toBeVisible();await page.getByRole('button',{name:'收起决策内容',exact:true}).click();
+ await page.getByRole('button',{name:'确认本轮验收',exact:true}).click();await expect(page.getByRole('alert')).toContainText('三个阶段');
+ await page.getByLabel('实际结果',{exact:true}).fill('倒计时修复；本地 8 项测试通过，尚未上线。');
+ await page.getByRole('button',{name:'实施：已验证',exact:true}).click();await page.getByLabel('实施证据 / 不适用原因',{exact:true}).fill('npm test：8 项测试通过，人工检查测试报告。');
+ await page.getByRole('button',{name:'上线 / 交付：不适用',exact:true}).click();await page.getByLabel('上线 / 交付证据 / 不适用原因',{exact:true}).fill('本轮范围仅本地实现，不包含发布。');
+ await page.getByRole('button',{name:'效果：不适用',exact:true}).click();await page.getByLabel('效果证据 / 不适用原因',{exact:true}).fill('未上线，本轮不验收线上效果。');
+ await page.getByRole('button',{name:'确认本轮验收',exact:true}).click();await expect(page.getByRole('alert')).toContainText('本轮验收已保存');
+ await page.reload();await page.getByRole('button',{name:'已验收 1',exact:true}).click();await page.getByRole('button',{name:'查看任务：登录验证码倒计时修复',exact:true}).click();await expect(page.getByLabel('实际结果',{exact:true})).toHaveValue(/8 项测试通过/);
+ await page.getByRole('button',{name:'查看来源原文',exact:true}).click();await expect(page.getByText('demo-2 · 演示回复 · seq 12–12',{exact:true})).toBeVisible();
+ await page.screenshot({path:`${output}/review-detail.png`,fullPage:true});
+ await page.getByRole('button',{name:'撤销本轮验收',exact:true}).click();await expect(page.getByRole('alert')).toContainText('记录已保存');
+ await page.setViewportSize({width:390,height:844});await page.reload();await page.screenshot({path:`${output}/mobile.png`,fullPage:true});
+ await page.getByRole('button',{name:'查看任务：登录验证码倒计时修复',exact:true}).click();await page.getByRole('button',{name:'查看来源原文',exact:true}).click();await expect(page.getByLabel('实际结果',{exact:true})).toHaveValue(/8 项测试通过/);
+ const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth);if(overflow)throw new Error('手机视口横向溢出');
+ await page.screenshot({path:`${output}/mobile-detail.png`,fullPage:true});
+ await page.setViewportSize({width:1440,height:1000});await page.goto(`${base}/?dark`);await page.screenshot({path:`${output}/dark.png`,fullPage:true});
+ for(const width of [320,768,1100]){await page.setViewportSize({width,height:900});await expect(page.getByLabel('搜索任务',{exact:true})).toBeVisible();const oversized=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth);if(oversized)throw new Error(`${width}px 布局溢出`);}
+ await page.getByLabel('搜索任务',{exact:true}).fill('不存在的任务');await expect(page.getByText('没有匹配的任务',{exact:true})).toBeVisible();
+ await page.setViewportSize({width:1440,height:1000});await page.goto(base);await page.getByRole('button',{name:'查看任务：登录验证码倒计时修复',exact:true}).click();
+ await page.evaluate(()=>window.dispatchEvent(new CustomEvent('workbench:demo-update',{detail:{id:'demo-2',patch:{revision:'live-1',summary:'实时验证：新的交付结果',reply:'【已完成】实时验证：新的交付结果'}}})));
+ await expect(page.getByText('实时验证：新的交付结果',{exact:true})).toBeVisible();
+ await page.getByLabel('任务目标',{exact:true}).fill('这份未保存草稿必须保留');
+ await page.evaluate(()=>window.dispatchEvent(new CustomEvent('workbench:demo-update',{detail:{id:'demo-2',patch:{revision:'live-2',summary:'实时验证：又有新结果'}}})));
+ await expect(page.getByLabel('任务目标',{exact:true})).toHaveValue('这份未保存草稿必须保留');await expect(page.getByText(/你的草稿保留在这里/)).toBeVisible();await expect(page.getByRole('button',{name:'保存记录',exact:true})).toBeDisabled();
+ if(errors.length)throw new Error(errors.join('\n'));
+ await writeFile(`${output}/ui-check.json`,JSON.stringify({checkedAt:new Date().toISOString(),passed:true,checks:['分区筛选','决策内容','禁止验收等待事项','证据必填','保存与重载','来源原文','撤销验收','390px 手机布局','深色桌面','搜索空态','决策表单展开收起','320/768/1100px 布局','详情自动更新','未保存草稿保护'],pageErrors:errors},null,2));console.log('UI checks passed: 14 checks, desktop + mobile + dark');
+}finally{await page.close();await browser.close();}

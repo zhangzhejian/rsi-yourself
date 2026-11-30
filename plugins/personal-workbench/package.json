@@ -1,0 +1,34 @@
+{
+  "name": "personal-workbench",
+  "version": "0.5.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "preview": "vite --host 127.0.0.1",
+    "build:preview": "vite build",
+    "test:ui": "node scripts/ui-check.mjs",
+    "test:live": "tsx scripts/live-read.ts",
+    "build:plugin": "node scripts/build-plugin.mjs",
+    "test:motion": "node scripts/motion-check.mjs",
+    "test:fleet": "node scripts/fleet-check.mjs",
+    "build:tokens": "node scripts/build-token-core.mjs",
+    "test:tokens": "node scripts/tokens-check.mjs"
+  },
+  "devDependencies": {
+    "@getpaseo/plugin": "0.18.1",
+    "@playwright/test": "^1.56.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "~19.2.0",
+    "@types/react-dom": "~19.2.0",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "react-native": "0.81.5",
+    "react-native-web": "^0.21.2",
+    "tsx": "^4.23.0",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.1",
+    "zod": "^4.4.3"
+  }
+}

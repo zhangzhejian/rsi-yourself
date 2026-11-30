@@ -1,0 +1,30 @@
+import {chromium,expect} from '@playwright/test';
+import {writeFile,mkdir} from 'node:fs/promises';
+if(!process.env.WORKBENCH_CDP)throw Error('需要 browser-lease 专属 websocket_url');
+const browser=await chromium.connectOverCDP(process.env.WORKBENCH_CDP),page=await browser.contexts()[0].newPage(),errors=[];
+page.on('pageerror',e=>errors.push(e.message));
+const output=process.env.WORKBENCH_ARTIFACTS||'artifacts/fleet';await mkdir(output,{recursive:true});
+const checks=[];
+try{
+ await page.setViewportSize({width:1440,height:1000});
+ await page.goto((process.env.WORKBENCH_PREVIEW_URL||'http://127.0.0.1:5187')+'/?fleet');
+ await expect(page.getByText('多主机集成预览 · 三台模拟主机，复用正式 Screen 与 RemoteReader')).toBeVisible();
+ await expect(page.getByRole('button',{name:'查看任务：本机任务',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'开发服务器 · 读取中',exact:true})).toBeVisible();checks.push('慢主机不阻塞本机');
+ await expect(page.getByRole('button',{name:/查看任务：/})).toHaveCount(3);checks.push('三个主机同 ID 任务完整聚合');
+ await page.screenshot({path:`${output}/fleet-desktop.png`,fullPage:true});
+ await page.getByRole('button',{name:'开发服务器 · 在线',exact:true}).click();await expect(page.getByRole('button',{name:/查看任务：/})).toHaveCount(1);
+ await page.getByRole('button',{name:'查看任务：开发机任务',exact:true}).click();checks.push('主机筛选');
+ await page.getByLabel('任务目标',{exact:true}).fill('仅属于开发服务器的核查记录');await page.getByRole('button',{name:'保存记录',exact:true}).click();await expect(page.getByRole('alert')).toContainText('记录已保存');
+ await page.evaluate(()=>{window.addEventListener('workbench:navigation',e=>{window.__navigation=e.detail;});});await page.getByRole('button',{name:'打开原会话',exact:true}).click();expect(await page.evaluate(()=>window.__navigation)).toEqual({agentId:'same-id',serverId:'remote-a'});checks.push('原会话导航携带来源主机');
+ await page.getByRole('button',{name:'关闭详情',exact:true}).click();await page.getByRole('button',{name:'本机 · 在线',exact:true}).click();await page.getByRole('button',{name:'查看任务：本机任务',exact:true}).click();await expect(page.getByLabel('任务目标',{exact:true})).toHaveValue('');checks.push('同 ID 不串核查记录');
+ await page.getByRole('button',{name:'关闭详情',exact:true}).click();await page.getByRole('button',{name:'开发服务器 · 在线',exact:true}).click();await page.getByRole('button',{name:'查看任务：开发机任务',exact:true}).click();await expect(page.getByLabel('任务目标',{exact:true})).toHaveValue('仅属于开发服务器的核查记录');checks.push('远程记录保存后重新读取');
+ await page.getByLabel('任务目标',{exact:true}).fill('离线时保留的草稿');
+ await page.evaluate(()=>window.dispatchEvent(new CustomEvent('workbench:host-status',{detail:{hostId:'remote-a',status:'offline'}})));
+ await expect(page.getByRole('button',{name:'开发服务器 · 离线',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'保存记录',exact:true})).toBeDisabled();await expect(page.getByRole('button',{name:'打开原会话',exact:true})).toBeDisabled();await expect(page.getByLabel('任务目标',{exact:true})).toHaveValue('离线时保留的草稿');await expect(page.getByText('旧数据',{exact:true})).toBeVisible();checks.push('离线标记、禁止旧数据写入、保留草稿');
+ await page.screenshot({path:`${output}/fleet-offline.png`,fullPage:true});
+ await page.getByRole('button',{name:'关闭详情',exact:true}).click();await page.getByRole('button',{name:'全部主机 3',exact:true}).click();await expect(page.getByRole('button',{name:/查看任务：/})).toHaveCount(3);await page.getByRole('button',{name:'查看任务：测试机任务',exact:true}).click();await expect(page.getByRole('button',{name:'保存记录',exact:true})).toBeEnabled();checks.push('单主机离线不影响其他主机操作');
+ await page.getByRole('button',{name:'关闭详情',exact:true}).click();await page.evaluate(()=>window.dispatchEvent(new CustomEvent('workbench:host-status',{detail:{hostId:'remote-a',status:'online'}})));await expect(page.getByRole('button',{name:'开发服务器 · 在线',exact:true})).toBeVisible();await expect(page.getByText('旧数据',{exact:true})).toHaveCount(0);checks.push('重连自动恢复');
+ await page.setViewportSize({width:390,height:844});await expect(page.getByRole('button',{name:'全部主机 3',exact:true})).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);await page.screenshot({path:`${output}/fleet-mobile.png`,fullPage:true});checks.push('390px 主机筛选无横向溢出');
+ expect(errors).toEqual([]);await writeFile(`${output}/fleet-check.json`,JSON.stringify({checkedAt:new Date().toISOString(),passed:true,checks,pageErrors:errors,scope:'Three simulated hosts, production Screen and RemoteReader; not a real multi-host deployment'},null,2));console.log(`Fleet checks passed: ${checks.length}`);
+}finally{await page.close();await browser.close();}
