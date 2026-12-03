@@ -296,7 +296,13 @@ var tokenCountsSchema = z2.object({
    * Output speed (TPS) = genOutput / genMs × 1000. Response time includes time to first token.
    */
   genMs: duration2,
-  genOutput: count2
+  genOutput: count2,
+  /** Workbench pricing: 1-hour cache writes (within cacheWrite) and the priority-tier share of each bucket (billed ×2). */
+  cacheWrite1h: count2.default(0),
+  priorityInput: count2.default(0),
+  priorityCacheRead: count2.default(0),
+  priorityCacheWrite: count2.default(0),
+  priorityOutput: count2.default(0)
 });
 var tokenDaySchema = tokenCountsSchema.extend({ day: day2 });
 var tokenRowSchema = tokenCountsSchema.extend({
@@ -437,7 +443,21 @@ var getTokenLive = defineRpc2({
   output: tokenLiveSchema
 });
 function emptyTokenCounts() {
-  return { calls: 0, input: 0, cacheWrite: 0, cacheRead: 0, output: 0, reasoning: 0, genMs: 0, genOutput: 0 };
+  return {
+    calls: 0,
+    input: 0,
+    cacheWrite: 0,
+    cacheRead: 0,
+    output: 0,
+    reasoning: 0,
+    genMs: 0,
+    genOutput: 0,
+    cacheWrite1h: 0,
+    priorityInput: 0,
+    priorityCacheRead: 0,
+    priorityCacheWrite: 0,
+    priorityOutput: 0
+  };
 }
 function addTokenCounts(target, delta) {
   for (const key of Object.keys(emptyTokenCounts())) target[key] += delta[key] ?? 0;
@@ -1709,7 +1729,12 @@ function callCounts(call) {
     output: call.output,
     reasoning: call.reasoning,
     genMs: call.start === null ? 0 : call.at - call.start,
-    genOutput: call.start === null ? 0 : call.output
+    genOutput: call.start === null ? 0 : call.output,
+    cacheWrite1h: call.cacheWrite1h ?? 0,
+    priorityInput: call.priority ? call.input : 0,
+    priorityCacheRead: call.priority ? call.cacheRead : 0,
+    priorityCacheWrite: call.priority ? call.cacheWrite : 0,
+    priorityOutput: call.priority ? call.output : 0
   };
 }
 function increment(target, delta, sign) {
@@ -2503,7 +2528,7 @@ function parseLine(line, file, sink) {
   if (file.source === "grok") return;
   if (file.source === "claude") {
     if (!/"type"\s*:\s*"(?:assistant|user)"/.test(line)) return;
-  } else if (!/"(?:session_meta|turn_context|token_count|token_usage_record|user_message|function_call_output|custom_tool_call_output|task_started)"/.test(line) && !/"role"\s*:\s*"user"/.test(line)) return;
+  } else if (!/"(?:session_meta|turn_context|thread_settings_applied|token_count|token_usage_record|user_message|function_call_output|custom_tool_call_output|task_started)"/.test(line) && !/"role"\s*:\s*"user"/.test(line)) return;
   let row;
   try {
     row = object(JSON.parse(line));
@@ -2539,6 +2564,7 @@ function parseLine(line, file, sink) {
       cacheRead: count3(usage2.cache_read_input_tokens),
       output: count3(usage2.output_tokens),
       reasoning: 0,
+      cacheWrite1h: Math.min(count3(usage2.cache_creation_input_tokens), count3(object(usage2.cache_creation).ephemeral_1h_input_tokens)),
       subagent: file.parentSession !== null || row.isSidechain === true
     };
     const forked = !!row.forkedFrom;
@@ -2570,6 +2596,10 @@ function parseLine(line, file, sink) {
     state.cwd = text(payload.cwd, 4096) || state.cwd;
     return;
   }
+  if (row.type === "event_msg" && payload.type === "thread_settings_applied") {
+    state.serviceTier = text(object(payload.thread_settings).service_tier, 32).toLowerCase() || null;
+    return;
+  }
   if (row.type === "event_msg" && (payload.type === "user_message" || payload.type === "task_started") || row.type === "response_item" && (payload.type === "function_call_output" || payload.type === "custom_tool_call_output" || payload.type === "message" && payload.role === "user")) {
     if (at !== null) state.inputAt = at;
     return;
@@ -2580,7 +2610,10 @@ function parseLine(line, file, sink) {
   const total = object(isRecord ? payload.thread_token_usage : info.total_token_usage);
   if (!Object.keys(usage).length || !Object.keys(total).length) return;
   const cumulative = JSON.stringify([total.input_tokens, total.cached_input_tokens, total.cache_write_input_tokens, total.output_tokens, total.reasoning_output_tokens, total.total_tokens].map(count3));
-  if (!isRecord && state.pendingRecord && cumulative === state.lastTotal && state.open) {
+  const cachedNow = count3(usage.cached_input_tokens), writtenNow = count3(usage.cache_write_input_tokens), open6 = state.open?.call;
+  const sameUsage = !!open6 && open6.cacheRead === cachedNow && open6.cacheWrite === writtenNow && open6.output === count3(usage.output_tokens) && open6.input === Math.max(0, count3(usage.input_tokens) - cachedNow - writtenNow);
+  if (!isRecord && state.pendingRecord && (cumulative === state.lastTotal || sameUsage) && state.open) {
+    state.lastTotal = cumulative;
     emit(file, { ...state.open, call: { ...state.open.call, at } }, state.openInputAt, sink);
     state.pendingRecord = false;
     return;
@@ -2607,12 +2640,17 @@ function parseLine(line, file, sink) {
     cacheWrite: written,
     output: count3(usage.output_tokens),
     reasoning: count3(usage.reasoning_output_tokens),
+    priority: priorityTier(text(payload.service_tier, 32) || text(info.service_tier, 32) || text(usage.service_tier, 32) || state.serviceTier),
     // Records a subagent rollout inherited from another thread (their thread_id is not its own) are that thread's calls.
     subagent: !!state.parentThread && state.sessionId === state.threadId
   };
   emit(file, { call, forked: false }, state.inputAt, sink);
   state.inputAt = null;
   state.pendingRecord = isRecord;
+}
+function priorityTier(tier) {
+  const t3 = (tier ?? "").toLowerCase();
+  return t3 === "priority" || t3 === "fast";
 }
 
 // vendor/token-core/upstream/server/tokens/hermes-db.ts
@@ -3520,6 +3558,8 @@ var callSchema = z7.object({
   output: count6,
   reasoning: count6,
   subagent: z7.boolean(),
+  cacheWrite1h: count6.optional(),
+  priority: z7.boolean().optional(),
   // 2.14: model calls of a Grok turn record (absent: one).
   calls: count6.optional()
 });
@@ -3542,7 +3582,8 @@ var parser = z7.object({
   zcode: z7.object({ row: count6, signature: z7.string().max(512), anchor: hash.optional() }).optional(),
   day: z7.string().max(32).optional(),
   threadId: id.optional(),
-  parentThread: id.nullable().optional()
+  parentThread: id.nullable().optional(),
+  serviceTier: z7.string().max(32).nullable().optional()
 });
 var fileSchema = z7.object({
   path: z7.string().max(8192),

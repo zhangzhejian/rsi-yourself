@@ -71,6 +71,8 @@ export const tokenCountsSchema = z.object({
    * Output speed (TPS) = genOutput / genMs × 1000. Response time includes time to first token.
    */
   genMs: duration, genOutput: count,
+  /** Workbench pricing: 1-hour cache writes (within cacheWrite) and the priority-tier share of each bucket (billed ×2). */
+  cacheWrite1h: count.default(0), priorityInput: count.default(0), priorityCacheRead: count.default(0), priorityCacheWrite: count.default(0), priorityOutput: count.default(0),
 });
 export type TokenCounts = z.infer<typeof tokenCountsSchema>;
 export const tokenDaySchema = tokenCountsSchema.extend({ day });
@@ -263,7 +265,8 @@ export const getTokenLive = defineRpc({
 });
 
 export function emptyTokenCounts(): TokenCounts {
-  return { calls: 0, input: 0, cacheWrite: 0, cacheRead: 0, output: 0, reasoning: 0, genMs: 0, genOutput: 0 };
+  return { calls: 0, input: 0, cacheWrite: 0, cacheRead: 0, output: 0, reasoning: 0, genMs: 0, genOutput: 0,
+    cacheWrite1h: 0, priorityInput: 0, priorityCacheRead: 0, priorityCacheWrite: 0, priorityOutput: 0 };
 }
 export function addTokenCounts<T extends TokenCounts>(target: T, delta: Partial<TokenCounts>): T {
   for (const key of Object.keys(emptyTokenCounts()) as (keyof TokenCounts)[]) target[key] += delta[key] ?? 0;

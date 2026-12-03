@@ -1,10 +1,11 @@
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {dirname} from 'node:path';
 
-/** USD per token: input, output, cache read, cache write. */
-export type Price=[number,number,number,number];
+/** USD per token: input, output, cache read, 5-minute cache write, 1-hour cache write. */
+export type Price=[number,number,number,number,number];
 export type PriceTable=Record<string,Price>;
-type Bucket={at:number;model?:string|null;input:number;output:number;cacheRead:number;cacheWrite:number};
+type Bucket={at:number;model?:string|null;input:number;output:number;cacheRead:number;cacheWrite:number;
+  cacheWrite1h?:number;priorityInput?:number;priorityCacheRead?:number;priorityCacheWrite?:number;priorityOutput?:number};
 
 /** LiteLLM's public price list, the same source tokscale uses. */
 const SOURCE='https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json';
@@ -20,7 +21,8 @@ export function trimPrices(raw:Record<string,Record<string,unknown>>):PriceTable
     if(typeof input!=='number'||typeof output!=='number')continue;
     const read=typeof v.cache_read_input_token_cost==='number'?v.cache_read_input_token_cost:input;
     const write=typeof v.cache_creation_input_token_cost==='number'?v.cache_creation_input_token_cost:input;
-    out[key]=[input,output,read,write];
+    const write1h=typeof v.cache_creation_input_token_cost_above_1hr==='number'?v.cache_creation_input_token_cost_above_1hr:write;
+    out[key]=[input,output,read,write,write1h];
   }
   return out;
 }
@@ -32,7 +34,11 @@ export function priceOf(table:PriceTable,model:string):Price|null{
   return null;
 }
 
-/** Today's estimated cost of the hour buckets; tokens of models without a known price are counted separately. */
+/**
+ * Today's estimated cost of the hour buckets, priced like tokscale: 1-hour cache writes at the 1-hour rate and OpenAI
+ * Priority/Fast requests at twice the standard rates. Per-request long-context tiers (OpenAI 272K and the like) are not
+ * applied: buckets sum many requests. Tokens of models without a known price are counted separately.
+ */
 export function costOf(buckets:Iterable<Bucket>,table:PriceTable,isToday:(at:number)=>boolean){
   let usd=0,unpricedTokens=0;const cache=new Map<string,Price|null>();
   for(const b of buckets){
@@ -40,7 +46,8 @@ export function costOf(buckets:Iterable<Bucket>,table:PriceTable,isToday:(at:num
     const model=b.model??'';
     if(!cache.has(model))cache.set(model,model?priceOf(table,model):null);
     const p=cache.get(model);
-    if(p)usd+=b.input*p[0]+b.output*p[1]+b.cacheRead*p[2]+b.cacheWrite*p[3];
+    if(p)usd+=b.input*p[0]+b.output*p[1]+b.cacheRead*p[2]+b.cacheWrite*p[3]+(b.cacheWrite1h??0)*(p[4]-p[3])
+      +(b.priorityInput??0)*p[0]+(b.priorityOutput??0)*p[1]+(b.priorityCacheRead??0)*p[2]+(b.priorityCacheWrite??0)*p[3];
     else unpricedTokens+=b.input+b.output+b.cacheRead+b.cacheWrite;
   }
   return {usd,unpricedTokens};

@@ -427,7 +427,7 @@ export function parseLine(line: string, file: LogFile, sink: CallSink): void {
   if (file.source === "grok") return; // a JSON document, not lines: parseGrokUsage
   if (file.source === "claude") {
     if (!/"type"\s*:\s*"(?:assistant|user)"/.test(line)) return;
-  } else if (!/"(?:session_meta|turn_context|token_count|token_usage_record|user_message|function_call_output|custom_tool_call_output|task_started)"/.test(line) && !/"role"\s*:\s*"user"/.test(line)) return;
+  } else if (!/"(?:session_meta|turn_context|thread_settings_applied|token_count|token_usage_record|user_message|function_call_output|custom_tool_call_output|task_started)"/.test(line) && !/"role"\s*:\s*"user"/.test(line)) return;
   let row: ObjectValue;
   try { row = object(JSON.parse(line)); } catch { return; }
   const state = file.state, at = stamp(row.timestamp);
@@ -445,6 +445,7 @@ export function parseLine(line: string, file: LogFile, sink: CallSink): void {
     const call: LedgerCall = { key: callKey(["claude", messageId, text(row.requestId, 1024)]), source: "claude", sessionId: session,
       cwd: state.cwd, model, at, start: validStart(state.inputAt, at), input: count(usage.input_tokens), cacheWrite: count(usage.cache_creation_input_tokens),
       cacheRead: count(usage.cache_read_input_tokens), output: count(usage.output_tokens), reasoning: 0,
+      cacheWrite1h: Math.min(count(usage.cache_creation_input_tokens), count(object(usage.cache_creation).ephemeral_1h_input_tokens)),
       subagent: file.parentSession !== null || row.isSidechain === true };
     const forked = !!row.forkedFrom; state.hasForks ||= forked;
     emit(file, { call, forked }, state.inputAt, sink);
@@ -473,6 +474,10 @@ export function parseLine(line: string, file: LogFile, sink: CallSink): void {
   if (row.type === "turn_context") {
     state.model = text(payload.model, 240) || state.model; state.cwd = text(payload.cwd, 4096) || state.cwd; return;
   }
+  // Codex stamps Fast/Priority only on the thread settings snapshot; it holds until the next one (as tokscale reads it).
+  if (row.type === "event_msg" && payload.type === "thread_settings_applied") {
+    state.serviceTier = text(object(payload.thread_settings).service_tier, 32).toLowerCase() || null; return;
+  }
   if ((row.type === "event_msg" && (payload.type === "user_message" || payload.type === "task_started")) ||
       (row.type === "response_item" && (payload.type === "function_call_output" || payload.type === "custom_tool_call_output" || (payload.type === "message" && payload.role === "user")))) {
     if (at !== null) state.inputAt = at;
@@ -484,7 +489,13 @@ export function parseLine(line: string, file: LogFile, sink: CallSink): void {
   const total = object(isRecord ? payload.thread_token_usage : info.total_token_usage);
   if (!Object.keys(usage).length || !Object.keys(total).length) return;
   const cumulative = JSON.stringify([total.input_tokens, total.cached_input_tokens, total.cache_write_input_tokens, total.output_tokens, total.reasoning_output_tokens, total.total_tokens].map(count));
-  if (!isRecord && state.pendingRecord && cumulative === state.lastTotal && state.open) {
+  // Newer Codex writes token_usage_record and then token_count for the same response, with thread totals that differ
+  // (the record's include more than the event's). Pair them by the per-response usage too, or each call counts twice.
+  const cachedNow = count(usage.cached_input_tokens), writtenNow = count(usage.cache_write_input_tokens), open = state.open?.call;
+  const sameUsage = !!open && open.cacheRead === cachedNow && open.cacheWrite === writtenNow && open.output === count(usage.output_tokens)
+    && open.input === Math.max(0, count(usage.input_tokens) - cachedNow - writtenNow);
+  if (!isRecord && state.pendingRecord && (cumulative === state.lastTotal || sameUsage) && state.open) {
+    state.lastTotal = cumulative;
     // The next tool result can arrive between the record and its token_count. It belongs to the NEXT call.
     emit(file, { ...state.open, call: { ...state.open.call, at } }, state.openInputAt, sink);
     state.pendingRecord = false;
@@ -498,8 +509,12 @@ export function parseLine(line: string, file: LogFile, sink: CallSink): void {
   const call: LedgerCall = { key: callKey(isRecord && response ? ["codex", response] : ["codex", state.legacySessionId, at, cumulative]), source: "codex", sessionId: state.sessionId,
     cwd: state.cwd, model: state.model, at, start: validStart(state.inputAt, at), input: Math.max(0, count(usage.input_tokens) - cached - written),
     cacheRead: cached, cacheWrite: written, output: count(usage.output_tokens), reasoning: count(usage.reasoning_output_tokens),
+    priority: priorityTier(text(payload.service_tier, 32) || text(info.service_tier, 32) || text(usage.service_tier, 32) || state.serviceTier),
     // Records a subagent rollout inherited from another thread (their thread_id is not its own) are that thread's calls.
     subagent: !!state.parentThread && state.sessionId === state.threadId };
   emit(file, { call, forked: false }, state.inputAt, sink);
   state.inputAt = null; state.pendingRecord = isRecord;
 }
+
+/** OpenAI Priority (Codex "fast") requests bill at twice the standard rates. */
+function priorityTier(tier: string | null | undefined): boolean { const t = (tier ?? "").toLowerCase(); return t === "priority" || t === "fast"; }

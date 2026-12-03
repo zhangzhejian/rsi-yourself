@@ -10,7 +10,12 @@ Paseo 独立插件，ID 为 `personal-workbench`，可与原观测台并行使�
 - 这一行显示「实时 N tok/s」，是所有已接入设备输出速度的合计（近 60 秒平均）；右侧迷你波形是最近 5 分钟的输出，每格 10 秒。没有数据时显示「连接中」或「无数据」。
 - 点击这一行弹出浮层：输出、读入、调用次数和今日合计，每台设备的状态与速度，输出最快的 3 个会话，以及「打开个人工作台」按钮。
 - 会话显示 Paseo 里的会话标题（2026-12-03）。实时接口每次调用都会触发会话目录刷新（后台进行，60 秒内复用缓存），所以插件刚重载时的第一次结果可能还没有标题，约 5 秒后的下一次轮询会补上。找不到标题的会话显示为「来源 会话 · ID 前 8 位」，例如 `Codex 会话 · 01a23820`。指挥中心的「输出最快的会话」使用同一规则。
-- 今日花费（2026-12-03）：浮层和指挥中心的实时流速都显示「今日花费 ≈ $X」，即今天所有已接入设备的估算费用合计。每台设备的服务端按今天每个模型的输入、输出、缓存读、缓存写 token 分别乘以 [LiteLLM 公开价格表](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json) 的单价（与 tokscale 同源）。价格表每 24 小时下载一次，精简后存到 `plugin-data/personal-workbench/prices.json`；下载失败时沿用旧缓存，1 小时后重试。匹配顺序：原名 → 原厂前缀（`anthropic/`、`openai/` 等）→ 去掉日期后缀 → 任意转售商条目。这是按标价的估算：不考虑订阅套餐、超过 200K 上下文的阶梯价和批量折扣。服务端还没有价格的设备（旧版插件或价格表尚未下载）会注明「未计入」，找不到单价的模型会注明「N tokens 无单价」。代码见 `server/pricing.ts`。
+- 今日花费（2026-12-03）：浮层和指挥中心的实时流速都显示「今日花费 ≈ $X」，即今天所有已接入设备的估算费用合计。算法与 tokscale 一致，已用两台设备的真实日志对照过：同一天的金额和 tokscale 相差在 1 美分以内。
+  - 单价来自 [LiteLLM 公开价格表](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json)，与 tokscale 同源。价格表每 24 小时下载一次，精简后存到 `plugin-data/personal-workbench/prices-v2.json`。下载失败时沿用旧缓存，1 小时后重试。
+  - 按模型把输入、输出、缓存读、缓存写分别乘以单价。Claude 的 1 小时缓存写入（`usage.cache_creation.ephemeral_1h_input_tokens`）按 `cache_creation_input_token_cost_above_1hr` 计价。Codex 线程设置（`thread_settings_applied.service_tier`）为 priority 或 fast 时，该线程之后的请求按 2 倍计价。
+  - 未实现按单次请求判断的长上下文阶梯价（例如 OpenAI 超过 272K 输入）。账本按小时汇总，无法判断单次请求的大小；tokscale 遇到这种汇总数据时也按基础价计算。
+  - 这是按 API 标价折算的估算，不是订阅套餐的实际账单。服务端还没有价格的设备会注明「未计入」，找不到单价的模型（例如 `codex-auto-review`）会注明「N tokens 无单价」。代码见 `server/pricing.ts`。
+- 采集修复（2026-12-03）：新版 Codex 对同一次响应先写 `token_usage_record`，再写 `token_count`。两条的单次用量相同，但累计值不同，原采集器因此把每次调用计了两次，Codex 的 token 和花费都约为实际的 2 倍。现在单次用量相同的这对记录只计一次（`vendor/token-core/upstream/server/tokens/parser.ts`）。账本目录改为 `plugin-data/personal-workbench/tokens-v2`，升级后会从原始日志重新统计；旧的 `tokens` 目录原样保留，没有删除。
 - 底部项只轮询实时数据（每 5 秒一次），不读 7 天历史快照（`useTokens(..., {snapshots:false})`）；应用在后台时停止轮询。未接入的设备不计入合计。
 
 验证：演示页 `/?footer` 用正式的 `FlowFooter` 加多主机 SDK 模拟，模拟了 `SidebarRow` 和浮层容器。`npm run test:dashboard` 新增 1 项，共 16 项通过；单测新增「只读实时模式不请求历史统计」，共 63 项通过。已重载本机 Paseo，插件日志正常（Plugin ready）。Paseo 宿主的真实侧栏和浮层没有自动化检查。

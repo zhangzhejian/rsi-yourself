@@ -5,8 +5,10 @@ import {Prices,costOf} from './pricing';
 import {tokenSnapshotRpc,tokenLiveRpc,snapshotSchema,liveSchema} from '../shared/tokens';
 /** Start independent ingestion at plugin activation, before the Token page opens. */
 export function registerTokens(server:PluginServerContext,home:string){
- const store=new TokenStore({directory:join(home,'plugin-data','personal-workbench','tokens')});
- const get=()=>store,prices=new Prices(join(home,'plugin-data','personal-workbench','prices.json'));
+ // tokens-v2 (2026-12-03): Codex record/token_count pairs were counted twice and priority/1-hour cache data was not kept,
+ // so the ledger is rebuilt from the source logs. The old `tokens` directory is left untouched.
+ const store=new TokenStore({directory:join(home,'plugin-data','personal-workbench','tokens-v2')});
+ const get=()=>store,prices=new Prices(join(home,'plugin-data','personal-workbench','prices-v2.json'));
  server.handle(tokenSnapshotRpc,async(input,{paseo})=>{const s=get();void s.discover(paseo);return snapshotSchema.parse(await s.read(input,paseo));});
  // Live readers (the sidebar footer) never request snapshots, so they also refresh the agent directory that
  // names sessions. Non-blocking and cached 60 s inside StatsDirectory; the first response may still lack titles.
