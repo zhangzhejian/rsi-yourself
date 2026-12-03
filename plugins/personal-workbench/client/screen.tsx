@@ -5,6 +5,7 @@ import {sessionCache} from './session-cache';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {AppState,View,Text,Pressable} from 'react-native';
 import {TokenScreen} from './token-board';
+import {useTokens} from './use-tokens';
 import {getPaseoClient,useHosts,openExternalUrl,useRpc,useSubscription,type PluginScreenProps} from '@getpaseo/plugin/client';
 import {boardRpc,saveRpc,detailRpc,changesRpc,remoteReadRpc,remoteSaveRpc} from '../shared/rpc';
 import type {Board} from '../shared/model';
@@ -37,9 +38,11 @@ function TaskScreen(props:PluginScreenProps){
  const board=mergeBoards(activeViews,boards);
  function requireHost(id:string){const host=hostsRef.current.find(h=>h.serverId===id);if(!host||host.status!=='online')throw new Error('来源主机已离线，恢复连接后再操作');return host;}
  const replyApi=createReplyApi(id=>{requireHost(id);return getPaseoClient(id);},async task=>{const hostId=task.hostId??props.host.id,host=requireHost(hostId);const next=hostId===props.host.id?await detail({id:task.id}):await reader.detail(getPaseoClient(hostId),{id:hostId,label:host.label},task.id);return {...next,hostId,hostLabel:host.label,stale:false};},()=>requests.current.forEach(request=>request()),{read:receiptRead,claim:(identity,text)=>receiptClaim({...identity,text}),sent:async(identity,messageId)=>{await receiptSent({...identity,messageId});}});
+ // Live token flow for the command center; polling starts when it mounts and stops when it unmounts.
+ const liveTokens=useMemo(()=>{const local={id:props.host.id,label:props.host.label};return function useLiveTokens(){return useTokens(local,'7d',30,true).devices;};},[props.host.id,props.host.label]);
  const palette=parseInt(props.theme.colors.surface0.replace('#','').slice(0,2),16)<128?dark:light;
  const syncState=!foreground?'paused':activeViews.some(h=>h.status==='error'||h.status==='offline')?'fallback':activeViews.some(h=>h.status==='loading'||h.status==='connecting')?'connecting':activeViews.every(h=>h.sync==='live')?'live':'fallback';
- return <>{hosts.map(host=><HostSync key={host.serverId} host={host} cached={!!boards[host.serverId]} local={host.serverId===props.host.id} live={host.serverId===props.host.id&&live} foreground={foreground} get={get} reader={reader} requests={requests} generations={generations} setBoards={setBoards} setViews={setViews}/>)}<BoardView replyApi={replyApi} preferences={preferences} board={board} loading={activeViews.some(h=>h.status==='loading')} error={error} palette={palette} syncState={syncState}
+ return <>{hosts.map(host=><HostSync key={host.serverId} host={host} cached={!!boards[host.serverId]} local={host.serverId===props.host.id} live={host.serverId===props.host.id&&live} foreground={foreground} get={get} reader={reader} requests={requests} generations={generations} setBoards={setBoards} setViews={setViews}/>)}<BoardView liveTokens={liveTokens} replyApi={replyApi} preferences={preferences} board={board} loading={activeViews.some(h=>h.status==='loading')} error={error} palette={palette} syncState={syncState}
   refresh={()=>requests.current.forEach(request=>request())}
   detail={async(id,hostId=props.host.id)=>{const host=requireHost(hostId);const task=hostId===props.host.id?await detail({id}):await reader.detail(getPaseoClient(hostId),{id:hostId,label:host.label},id);return {...task,hostId,hostLabel:host.label,stale:false};}}
   save={async(task,annotation)=>{

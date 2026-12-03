@@ -5,11 +5,24 @@ export const countsSchema=z.object({calls:n,input:n,cacheWrite:n,cacheRead:n,out
 export type Counts=z.infer<typeof countsSchema>;
 const rowSchema=countsSchema.extend({key:z.string(),label:z.string(),sessions:n});
 export const snapshotSchema=z.object({generatedAt:z.string(),range:z.enum(['7d','30d','90d']),from:z.string(),to:z.string(),totals:countsSchema,previous:countsSchema,allTime:countsSchema,daily:z.array(countsSchema.extend({day:z.string()})),hours:z.array(n),models:z.array(rowSchema),sources:z.array(rowSchema),projects:z.array(rowSchema),sessions:z.array(countsSchema.extend({sessionId:z.string(),source:z.string(),model:z.string().nullable(),project:z.string(),agentId:z.string().nullable(),title:z.string().nullable(),lastAt:z.string()})),coverage:z.object({backfill:z.object({done:z.boolean(),files:n,filesDone:n}),roots:z.array(z.object({source:z.string(),files:n,error:z.string().nullable()})),truncated:z.object({files:z.boolean(),bytes:z.boolean(),index:z.boolean(),scan:z.boolean()}).optional()})});
-export const liveSchema=z.object({generatedAt:z.string(),start:z.string(),bucketMs:z.literal(10000),output:z.array(n),arrivalOutput:z.array(n).optional(),now:z.object({outputPerSec:n,inputPerSec:n,callsPerMin:n}),today:z.object({total:n,output:n,calls:n}),agents:z.array(z.object({sessionId:z.string(),agentId:z.string().nullable(),title:z.string().nullable(),model:z.string().nullable(),outputPerSec:n,arrival:z.boolean().optional(),output10m:n}))});
+export const liveSchema=z.object({generatedAt:z.string(),start:z.string(),bucketMs:z.literal(10000),output:z.array(n),arrivalOutput:z.array(n).optional(),now:z.object({outputPerSec:n,inputPerSec:n,callsPerMin:n}),today:z.object({total:n,output:n,calls:n,cost:z.object({usd:n,unpricedTokens:n}).optional()}),agents:z.array(z.object({sessionId:z.string(),source:z.string().optional(),agentId:z.string().nullable(),title:z.string().nullable(),model:z.string().nullable(),outputPerSec:n,arrival:z.boolean().optional(),output10m:n}))});
 export const tokenQuery=z.object({range:z.enum(['7d','30d','90d']),utcOffsetMinutes:z.number().int().min(-840).max(840),timeZone:z.string().max(100).optional()});
 export const tokenSnapshotRpc=defineRpc({name:'workbench.tokens.snapshot',input:tokenQuery,output:snapshotSchema});
 export const tokenLiveRpc=defineRpc({name:'workbench.tokens.live',input:z.object({windowMinutes:z.union([z.literal(30),z.literal(60)]),utcOffsetMinutes:z.number().int().min(-840).max(840),timeZone:z.string().max(100).optional()}),output:liveSchema});
 export type TokenSnapshot=z.infer<typeof snapshotSchema>;export type TokenLive=z.infer<typeof liveSchema>;export type TokenRange=TokenSnapshot['range'];
+/** A readable name for a live stream: the Paseo session title, else provider + short session id. */
+export const streamName=(a:{title:string|null;source?:string;sessionId:string})=>a.title||`${a.source?a.source.charAt(0).toUpperCase()+a.source.slice(1):'未知来源'} 会话 · ${a.sessionId.slice(0,8)}`;
+/** Today's estimated USD across devices. `missing` lists devices whose server reports no price yet (older plugin or prices not downloaded). */
+export function combineCost(devices:Array<{label:string;live:TokenLive}>){
+ let usd=0,unpricedTokens=0,priced=0;const missing:string[]=[];
+ for(const d of devices){const c=d.live.today.cost;if(c){usd+=c.usd;unpricedTokens+=c.unpricedTokens;priced++;}else if(d.live.today.total>0)missing.push(d.label);}
+ return {usd:priced?usd:null,unpricedTokens,missing};
+}
+export const usd=(n:number)=>n.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:n>=1000?0:2,minimumFractionDigits:n>=1000?0:2});
+/** One line under the cost: which devices are not counted and how many tokens have no known price. */
+export function costNote(c:ReturnType<typeof combineCost>,fmt:(n:number)=>string){
+ return [c.missing.length?`${c.missing.join('、')} 未计入`:'',c.unpricedTokens?`${fmt(c.unpricedTokens)} tokens 无单价`:''].filter(Boolean).join(' · ');
+}
 export const total=(c:Counts)=>c.input+c.cacheWrite+c.cacheRead+c.output;
 export const emptyCounts=():Counts=>({calls:0,input:0,cacheWrite:0,cacheRead:0,output:0,reasoning:0,genMs:0,genOutput:0});
 export function add(a:Counts,b:Counts){for(const k of Object.keys(a) as (keyof Counts)[])a[k]+=b[k];return a;}

@@ -5,6 +5,8 @@ import type {Bucket} from '../shared/model';
 // Shared foreground/accessibility subscriptions; loops do not install listeners per task.
 const MotionContext=createContext(false);
 const web=Platform.OS==='web';
+/** True when loops may run: foreground, sync not paused, and the user has not asked for reduced motion. */
+export const useMotionEnabled=()=>useContext(MotionContext);
 export function MotionProvider({children,enabled=true}:{children:ReactNode;enabled?:boolean}){
   const [reduced,setReduced]=useState(true),[foreground,setForeground]=useState(AppState.currentState!=='background'&&AppState.currentState!=='inactive');
   useEffect(()=>{let alive=true;void AccessibilityInfo.isReduceMotionEnabled().then(value=>{if(alive)setReduced(value);}).catch(()=>{});const reduce=AccessibilityInfo.addEventListener('reduceMotionChanged',setReduced);const app=AppState.addEventListener('change',value=>setForeground(value==='active'));return()=>{alive=false;reduce.remove();app.remove();};},[]);

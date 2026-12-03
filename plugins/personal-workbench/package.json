@@ -20,7 +20,8 @@
     "test:context": "node scripts/context-check.mjs",
     "test:live-context": "tsx scripts/live-context.ts",
     "test:installed": "tsx scripts/installed-check.ts",
-    "test:reply": "node scripts/reply-check.mjs"
+    "test:reply": "node scripts/reply-check.mjs",
+    "test:dashboard": "node scripts/dashboard-check.mjs"
   },
   "devDependencies": {
     "@getpaseo/plugin": "0.18.1",

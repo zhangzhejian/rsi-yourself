@@ -34,14 +34,13 @@ export function FilterPanel({work,board,p}:{work:WorkViews;board:Board|null;p:Pa
   <Text style={{color:p.muted,fontSize:11,lineHeight:18}}>范围同时影响列表、状态计数和优先事项，仅覆盖每台主机已加载的最近 60 个会话{board?.truncated?'（还有会话未加载）':''}。同名保存会更新视图；重开时恢复最近保存或选用的视图，未保存的临时筛选不保留。个人安排不修改 Agent 状态，也不发送消息。</Text>
  </View>;
 }
-/** Persistence state and data gaps stay visible even when the filter panel is closed. */
-export function ViewNotices({work,board,p}:{work:WorkViews;board:Board|null;p:Palette}){
- const missing=!!board?.tasks.some(t=>t.workspaceMetadataMissing),{ready,busy}=work;
- if(ready&&!busy&&!work.error&&!missing)return null;
+/** Persistence state stays visible even when the filter panel is closed; data gaps live in the sync notices. */
+export function ViewNotices({work,p}:{work:WorkViews;p:Palette}){
+ const {ready,busy}=work;
+ if(ready&&!busy&&!work.error)return null;
  return <View style={{gap:8}}>
   {(!ready||busy)&&!work.error&&<Text style={{color:p.muted,fontSize:12}}>{busy?'正在保存视图与安排…':'正在载入视图与安排…'}</Text>}
   {!!work.error&&<View style={{gap:8}}><Text accessibilityRole="alert" style={{color:p.ink,fontSize:13}}>{work.error}。本次更改未保存；请重新载入后重试。</Text><Chip text="重新载入视图与安排" p={p} disabled={busy} onPress={()=>void work.reload()}/></View>}
-  {missing&&<Text style={{color:p.muted,fontSize:11}}>部分工作区信息未读取成功，项目与标签筛选可能不完整；恢复读取后自动补齐。</Text>}
  </View>;
 }
 export function ArrangementControls({task,work,p,now,compact=false}:{task:Task;work:WorkViews;p:Palette;now:number;compact?:boolean}){
