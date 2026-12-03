@@ -20,3 +20,12 @@ export function demoContext(i:number,reply:string){
  const latest=row(12,'assistant_message',reply);
  return buildDecisionContext({rows:[initial,previous,request,ack,latest],head:[initial],headComplete:true,latestSeq:12,lastUserMessageAt:ack.timestamp,running:i===3,notes:['演示：多轮对话经正式提取逻辑生成，没有预填决策备注。']});
 }
+/** Denser demo for the dashboard: 36 sessions over three hosts and seven projects, deterministic. */
+export function busyFixture():Board{
+ const base=fixture(),projects=['personal-work','course','selfmedia-workbench','wechat-personal-agent','duopet','mingli','botlearn-course'],hosts=[['host-a','MacBook-Pro-24.local'],['host-b','Ouraca的Mac Mini'],['host-c','Danny']] as const;
+ const buckets=['decision','review','running','review','action','unknown','review','blocked','review','accepted','decision','running'] as const;
+ const ages=[5,40,90,200,600,1500,2900,5000,9000,14000,30000];
+ const tasks=Array.from({length:36},(_,i)=>{const bucket=buckets[i%buckets.length],t=base.tasks.find(x=>x.bucket===bucket)??base.tasks.find(x=>x.bucket==='review')!,[hostId,hostLabel]=hosts[i%7<4?0:i%7<6?1:2];
+  return {...t,id:`busy-${i}`,bucket,status:bucket==='running'?'running':'idle',hostId,hostLabel,project:`/Projects/${projects[(i*5)%projects.length]}`,workspace:`/Projects/${projects[(i*5)%projects.length]}`,updatedAt:new Date(Date.now()-ages[(i*7)%ages.length]*60e3).toISOString(),revision:`busy-round-${i}`};});
+ return {...base,tasks,hosts:[{id:'host-a',label:'MacBook-Pro-24.local',status:'online',sync:'live',error:'',updatedAt:new Date().toISOString()},{id:'host-b',label:'Ouraca的Mac Mini',status:'online',sync:'polling',error:'',updatedAt:new Date().toISOString()},{id:'host-c',label:'Danny',status:'offline',sync:'polling',error:'Paseo 尚未连接此主机',updatedAt:''}]};
+}

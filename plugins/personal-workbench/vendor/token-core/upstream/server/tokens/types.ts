@@ -10,6 +10,8 @@ export const dayText = (at: number): string => iso(at).slice(0, 10);
 /** Only this allowlist survives parsing. No provider message bodies are retained. */
 export interface LedgerCall extends TokenCall {
   key: string; source: TokenSource; sessionId: string; cwd: string;
+  /** Workbench pricing: Anthropic 1-hour cache writes (part of cacheWrite) and OpenAI priority/fast service tier requests. */
+  cacheWrite1h?: number; priority?: boolean;
 }
 export interface Candidate { call: LedgerCall; forked: boolean; accepted?: boolean }
 export interface ParserState {
@@ -22,6 +24,8 @@ export interface ParserState {
    * that spawned it; null when it is not a subagent. Undefined in states saved before 2.13 (see TokenIngester.probeThreads).
    */
   threadId?: string; parentThread?: string | null;
+  /** Codex: thread service tier from the latest `thread_settings_applied` (sticky until the next snapshot). */
+  serviceTier?: string | null;
   /** dsh: the local+UTC day stamp this ledger state last parsed (`dshDayStamp`); a calendar change forces the rollover re-read. */
   day?: string;
   /** ZCode SQLite part cursor and database/WAL identity; no message content. */

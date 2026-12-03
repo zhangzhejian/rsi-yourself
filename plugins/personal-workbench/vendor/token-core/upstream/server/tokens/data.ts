@@ -61,7 +61,9 @@ const countKeys = Object.keys(emptyTokenCounts()) as (keyof TokenCounts)[];
 export const modelCalls = (call: Pick<LedgerCall, "calls">): number => call.calls !== undefined && call.calls > 1 ? Math.floor(call.calls) : 1;
 export function callCounts(call: LedgerCall): TokenCounts {
   return { calls: modelCalls(call), input: call.input, cacheWrite: call.cacheWrite, cacheRead: call.cacheRead, output: call.output, reasoning: call.reasoning,
-    genMs: call.start === null ? 0 : call.at - call.start, genOutput: call.start === null ? 0 : call.output };
+    genMs: call.start === null ? 0 : call.at - call.start, genOutput: call.start === null ? 0 : call.output,
+    cacheWrite1h: call.cacheWrite1h ?? 0, priorityInput: call.priority ? call.input : 0, priorityCacheRead: call.priority ? call.cacheRead : 0,
+    priorityCacheWrite: call.priority ? call.cacheWrite : 0, priorityOutput: call.priority ? call.output : 0 };
 }
 function increment(target: TokenCounts, delta: TokenCounts, sign: number): void {
   for (const key of countKeys) target[key] = Math.max(0, target[key] + sign * delta[key]);

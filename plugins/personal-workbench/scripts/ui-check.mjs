@@ -11,7 +11,7 @@ try{
  await page.screenshot({path:`${output}/desktop.png`,fullPage:true});
  await page.getByRole('button',{name:'需要你决定 1',exact:true}).click();await expect(page.getByRole('button',{name:/查看任务：/})).toHaveCount(1);
  await page.getByRole('button',{name:'查看任务：个人工作台第一版',exact:true}).click();await page.getByRole('button',{name:'我的备注与核查记录',exact:true}).click();await page.getByRole('button',{name:'展开决策内容',exact:true}).click();await expect(page.getByLabel('选项及各自影响')).toContainText('');await expect(page.getByLabel('不回复时如何处理')).toHaveValue('');await expect(page.getByRole('button',{name:'确认本轮验收',exact:true})).toBeDisabled();
- await page.getByRole('button',{name:'关闭详情',exact:true}).click();await page.getByRole('button',{name:'等你验收 1',exact:true}).click();await page.getByRole('button',{name:'查看任务：登录验证码倒计时修复',exact:true}).click();await page.getByRole('button',{name:'我的备注与核查记录',exact:true}).click();
+ await page.getByRole('button',{name:'等你验收 1',exact:true}).click();await page.getByRole('button',{name:'查看任务：登录验证码倒计时修复',exact:true}).click();await page.getByRole('button',{name:'我的备注与核查记录',exact:true}).click();
  await expect(page.getByLabel('选项及各自影响',{exact:true})).toHaveCount(0);await page.getByRole('button',{name:'展开决策内容',exact:true}).click();await expect(page.getByLabel('选项及各自影响',{exact:true})).toBeVisible();await page.getByRole('button',{name:'收起决策内容',exact:true}).click();
  await page.getByRole('button',{name:'确认本轮验收',exact:true}).click();await expect(page.getByRole('alert')).toContainText('三个阶段');
  await page.getByLabel('实际结果',{exact:true}).fill('倒计时修复；本地 8 项测试通过，尚未上线。');

@@ -6,7 +6,7 @@ const browser=await chromium.connectOverCDP(process.env.WORKBENCH_CDP);
 const context=await browser.newContext({viewport:{width:1440,height:1000},recordVideo:{dir:output,size:{width:1440,height:1000}},reducedMotion:'no-preference'});
 const page=await context.newPage();const errors=[];page.on('pageerror',error=>errors.push(error.message));
 try{
- await page.goto('http://127.0.0.1:5187');await expect(page.getByText('交互预览 · 演示数据，与真实会话及验收记录隔离')).toBeVisible();
+ await page.goto((process.env.WORKBENCH_PREVIEW_URL||'http://127.0.0.1:5187'));await expect(page.getByText('交互预览 · 演示数据，与真实会话及验收记录隔离')).toBeVisible();
  const spinner=page.getByTestId('running-spinner').first(),ripple=page.getByTestId('attention-ripple').first();
  await expect(spinner).toHaveCSS('animation-duration','1.1s');await expect(ripple).toHaveCSS('animation-duration','1.9s');
  const before=await spinner.evaluate(el=>getComputedStyle(el).transform);await page.waitForTimeout(250);const after=await spinner.evaluate(el=>getComputedStyle(el).transform);if(before===after)throw new Error('旋转标记连续帧没有变化');

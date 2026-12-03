@@ -1,7 +1,7 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,readFile,rm} from 'node:fs/promises';import {join} from 'node:path';import {tmpdir} from 'node:os';
 import {TokenStore} from '../server/vendor/token-core.js';
-import {snapshotSchema,summarize,total,combineLive} from '../shared/tokens';
+import {snapshotSchema,summarize,total,combineLive,streamName} from '../shared/tokens';
 import {registerCollector,collectorFor} from '../client/token-bridge';
 import {tokenSnapshot,tokenLive} from '../preview/token-fixtures';
 test('独立采集 Codex：缓存拆分、推理不重复、重复扫描与重启不重复计数',async()=>{
@@ -16,3 +16,8 @@ test('跨设备统计累加，零用量仍可区分未接入',()=>{const a=token
 test('跨设备实时桶按时间对齐而非下标相加',()=>{const a=tokenLive('local',30),b=tokenLive('remote-a',30);a.output=Array(180).fill(0);b.output=Array(180).fill(0);a.output[179]=100;b.output[178]=200;b.start=new Date(Date.parse(a.start)+10000).toISOString();const sum=combineLive([a,b],30);assert.equal(sum.output[178],300);assert.equal(sum.output[179],0);assert.equal(sum.rate,30);});
 test('同一 host 重复注册不重复汇总，旧实例清理不删除新实例',()=>{const bridge={snapshot:async()=>tokenSnapshot('local','7d'),live:async()=>tokenLive('local',30)},removeOld=registerCollector('test-host',bridge),newBridge={...bridge},removeNew=registerCollector('test-host',newBridge);removeOld();assert.equal(collectorFor('test-host'),newBridge);removeNew();assert.equal(collectorFor('test-host'),undefined);});
 test('到达量独立按时间聚合，不混入计时曲线',()=>{const a=tokenLive('local',30),b=tokenLive('remote-a',30);a.output.fill(0);b.output.fill(0);a.arrivalOutput=Array(180).fill(0);b.arrivalOutput=Array(180).fill(0);a.arrivalOutput[179]=100;b.arrivalOutput[178]=200;b.start=new Date(Date.parse(a.start)+10000).toISOString();const sum=combineLive([a,b],30);assert.equal(sum.arrivalOutput[178],300);assert.ok(sum.output.every(n=>n===0));});
+
+test('实时会话优先显示标题，缺标题时显示来源和短 ID',()=>{
+  assert.equal(streamName({title:'修复登录页',source:'claude',sessionId:'01a23820-c90e-4f00'}),'修复登录页');
+  assert.equal(streamName({title:null,source:'codex',sessionId:'01a23820-c90e-4f00'}),'Codex 会话 · 01a23820');
+});

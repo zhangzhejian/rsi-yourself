@@ -18,6 +18,7 @@ const source = z.enum(TOKEN_SOURCES), id = z.string().min(1).max(256), cwd = z.s
 const model = z.string().max(240).nullable(), hash = z.string().regex(/^[a-f0-9]{16}$/);
 const callSchema = z.object({ key: hash, source, sessionId: id, cwd, at: time, start: time.nullable(), model,
   input: count, cacheWrite: count, cacheRead: count, output: count, reasoning: count, subagent: z.boolean(),
+  cacheWrite1h: count.optional(), priority: z.boolean().optional(),
   // 2.14: model calls of a Grok turn record (absent: one).
   calls: count.optional() });
 const candidate = z.object({ call: callSchema, forked: z.boolean(), accepted: z.boolean().optional() });
@@ -27,7 +28,7 @@ const parser = z.object({ sessionId: id, cwd, model, inputAt: time.nullable(), l
   // 2.13: a Codex rollout's own thread and the parent thread of a subagent rollout (null: not a subagent; absent: saved before 2.13).
   zcode: z.object({ row: count, signature: z.string().max(512), anchor: hash.optional() }).optional(),
   day: z.string().max(32).optional(),
-  threadId: id.optional(), parentThread: id.nullable().optional() });
+  threadId: id.optional(), parentThread: id.nullable().optional(), serviceTier: z.string().max(32).nullable().optional() });
 const fileSchema = z.object({ path: z.string().max(8192), root: count, source, parentSession: id.nullable(), dev: count, ino: count,
   size: count, mtime: time, offset: count, partialBytes: count, state: parser, imported: z.boolean() });
 const bounds = { settledFirstAt: time.optional(), settledLastAt: time.optional() };
