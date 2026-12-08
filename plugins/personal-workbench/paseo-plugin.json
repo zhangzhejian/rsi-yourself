@@ -1,8 +1,0 @@
-{
-  "id": "personal-workbench",
-  "name": "个人工作台",
-  "description": "汇总跨设备会话，按来源恢复决策上下文；支持保存视图、个人安排与核查记录。",
-  "requirements": {
-    "paseo": ">=0.18.1"
-  }
-}
